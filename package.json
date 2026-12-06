@@ -1,0 +1,20 @@
+{
+  "name": "atelion",
+  "version": "1.0.0",
+  "description": "",
+  "main": "src/server.mjs",
+  "scripts": {
+    "start": "node src/server.mjs",
+    "test": "node --check src/server.mjs && node --check src/db.mjs"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "mongodb": "^7.10.0"
+  }
+}

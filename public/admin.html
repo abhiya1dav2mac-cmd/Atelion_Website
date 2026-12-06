@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Atelion — Admin Inquiries Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --bg-alabaster: #F4F3EF;
+      --ink-primary: #141414;
+      --ink-secondary: #6E6E6A;
+      --accent-orange: #EA580C;
+    }
+    body {
+      margin: 0;
+      background-color: var(--bg-alabaster);
+      color: var(--ink-primary);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    .surface-card {
+      background-color: #FAF9F6;
+      border: 1px solid rgba(20, 20, 20, 0.07);
+      border-radius: 18px;
+      box-shadow: 0 14px 36px -14px rgba(20, 20, 20, 0.07);
+    }
+    .btn-primary {
+      background-color: #141414;
+      color: #FFFFFF;
+      border-radius: 8px;
+      transition: background-color 0.2s ease, transform 0.15s ease;
+    }
+    .btn-primary:hover {
+      background-color: #2A2A28;
+    }
+    .btn-primary:active {
+      transform: scale(0.98);
+    }
+  </style>
+</head>
+<body class="min-h-screen">
+  <!-- Top Admin Header -->
+  <header class="w-full border-b border-black/[0.06] bg-[#F4F3EF]/90 backdrop-blur-md sticky top-0 z-30">
+    <div class="max-w-[1220px] mx-auto px-5 sm:px-8 py-4 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3.5">
+        <a href="/" class="flex items-center focus:outline-none">
+          <img src="/assets/atelion-logo.png" alt="Atelion" class="h-8 sm:h-9 w-auto object-contain" />
+        </a>
+        <span class="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#EA580C] border-l border-black/10 pl-3.5">
+          Admin Console
+        </span>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <a href="/" class="px-3.5 py-2 rounded-lg bg-white border border-black/[0.09] text-[12.5px] font-medium text-[#141414] hover:border-black/25 transition-colors">
+          ← Back to Studio
+        </a>
+        <button
+          type="button"
+          id="logoutBtn"
+          class="hidden px-3.5 py-2 rounded-lg bg-[#141414] text-white text-[12.5px] font-medium hover:bg-[#2A2A28] transition-colors cursor-pointer"
+        >
+          Sign out
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-[1220px] mx-auto px-5 sm:px-8 py-10">
+    <!-- Login View -->
+    <section id="loginView" class="hidden max-w-md mx-auto mt-10">
+      <div class="surface-card p-7 sm:p-8">
+        <div class="flex items-center gap-2 mb-3">
+          <span class="w-1.5 h-1.5 rounded-full bg-[#EA580C]"></span>
+          <p class="text-[11.5px] font-medium text-[#6E6E6A]">Secure Access</p>
+        </div>
+        <h1 class="text-2xl font-semibold tracking-[-0.03em] text-[#141414] mb-1.5">
+          Atelion Inquiries Admin
+        </h1>
+        <p class="text-[13px] text-[#6E6E6A] mb-6">
+          Sign in with your server-configured administrator credentials to inspect and manage client project inquiries.
+        </p>
+
+        <form id="adminLoginForm" class="space-y-4">
+          <div>
+            <label for="loginUsername" class="block text-[12px] font-medium text-[#3F3F3C] mb-1.5">Username</label>
+            <input
+              id="loginUsername"
+              type="text"
+              required
+              autocomplete="username"
+              placeholder="admin"
+              class="w-full px-3.5 py-2.5 text-[13px] rounded-lg bg-white border border-black/10 text-[#141414] focus:outline-none focus:border-[#141414]"
+            />
+          </div>
+          <div>
+            <label for="loginPassword" class="block text-[12px] font-medium text-[#3F3F3C] mb-1.5">Password</label>
+            <input
+              id="loginPassword"
+              type="password"
+              required
+              autocomplete="current-password"
+              placeholder="••••••••••••"
+              class="w-full px-3.5 py-2.5 text-[13px] rounded-lg bg-white border border-black/10 text-[#141414] focus:outline-none focus:border-[#141414]"
+            />
+          </div>
+          <p id="loginError" class="hidden text-[12px] font-medium text-[#EA580C]"></p>
+          <button
+            type="submit"
+            id="loginSubmitBtn"
+            class="w-full btn-primary py-2.5 text-[13px] font-medium cursor-pointer"
+          >
+            Sign in to Dashboard →
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- Dashboard View -->
+    <section id="dashboardView" class="hidden space-y-6">
+      <!-- Top Summary Stats -->
+      <div class="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
+        <div class="surface-card p-4 sm:p-5">
+          <p class="text-[11.5px] font-medium text-[#6E6E6A]">Total Inquiries</p>
+          <p id="statTotal" class="text-2xl font-semibold tracking-[-0.03em] text-[#141414] mt-1 tabular-nums">0</p>
+        </div>
+        <div class="surface-card p-4 sm:p-5">
+          <p class="text-[11.5px] font-medium text-[#6E6E6A]">Website Design</p>
+          <p id="statDesign" class="text-2xl font-semibold tracking-[-0.03em] text-[#141414] mt-1 tabular-nums">0</p>
+        </div>
+        <div class="surface-card p-4 sm:p-5">
+          <p class="text-[11.5px] font-medium text-[#6E6E6A]">Website Development</p>
+          <p id="statDev" class="text-2xl font-semibold tracking-[-0.03em] text-[#141414] mt-1 tabular-nums">0</p>
+        </div>
+        <div class="surface-card p-4 sm:p-5">
+          <p class="text-[11.5px] font-medium text-[#6E6E6A]">AI Automation</p>
+          <p id="statAi" class="text-2xl font-semibold tracking-[-0.03em] text-[#141414] mt-1 tabular-nums">0</p>
+        </div>
+        <div class="surface-card p-4 sm:p-5 col-span-2 lg:col-span-1">
+          <p class="text-[11.5px] font-medium text-[#6E6E6A]">Database &amp; Email</p>
+          <p id="statStorageBackend" class="text-[13px] font-semibold text-[#141414] mt-1.5">—</p>
+          <p id="statEmailTransport" class="text-[11.5px] text-[#6E6E6A] mt-0.5">—</p>
+        </div>
+      </div>
+
+      <!-- Filter Bar -->
+      <div class="surface-card p-4 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2.5 flex-1">
+          <input
+            id="searchInput"
+            type="search"
+            placeholder="Search by name, email, company, or ID..."
+            class="flex-1 min-w-[220px] px-3.5 py-2 text-[13px] rounded-lg bg-white border border-black/10 focus:outline-none focus:border-[#141414]"
+          />
+          <select id="serviceFilter" class="px-3 py-2 text-[13px] rounded-lg bg-white border border-black/10 focus:outline-none focus:border-[#141414]">
+            <option value="">All Services</option>
+            <option value="Website Design">Website Design</option>
+            <option value="Website Development">Website Development</option>
+            <option value="AI Automation">AI Automation</option>
+          </select>
+          <select id="statusFilter" class="px-3 py-2 text-[13px] rounded-lg bg-white border border-black/10 focus:outline-none focus:border-[#141414]">
+            <option value="">All Statuses</option>
+            <option value="new">New</option>
+            <option value="reviewing">Reviewing</option>
+            <option value="contacted">Contacted</option>
+            <option value="archived">Archived</option>
+          </select>
+        </div>
+        <button
+          type="button"
+          id="refreshBtn"
+          class="px-4 py-2 rounded-lg bg-white border border-black/10 text-[12.5px] font-medium text-[#141414] hover:border-black/30 cursor-pointer"
+        >
+          ↻ Refresh
+        </button>
+      </div>
+
+      <!-- Inquiries List + Inspector Split -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <!-- Inquiries Table/List -->
+        <div class="lg:col-span-7 surface-card overflow-hidden">
+          <div id="inquiriesList" class="divide-y divide-black/[0.06]">
+            <div class="p-8 text-center text-[13px] text-[#6E6E6A]">Loading inquiries...</div>
+          </div>
+        </div>
+
+        <!-- Inquiry Inspector -->
+        <div class="lg:col-span-5 surface-card p-6 sticky top-24">
+          <div id="inspectorEmpty" class="py-12 text-center text-[13px] text-[#6E6E6A]">
+            Select an inquiry on the left to inspect all service-specific answers, email delivery status, and status controls.
+          </div>
+
+          <div id="inspectorContent" class="hidden space-y-5">
+            <div class="flex items-start justify-between gap-3">
+              <div>
+                <p id="inspId" class="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#EA580C] tabular-nums"></p>
+                <h2 id="inspTitle" class="text-xl font-semibold tracking-[-0.02em] text-[#141414] mt-0.5"></h2>
+                <p id="inspSub" class="text-[12.5px] text-[#6E6E6A] mt-0.5"></p>
+              </div>
+              <span id="inspServiceBadge" class="px-2.5 py-1 rounded-full bg-[#EFECE5] text-[11px] font-semibold text-[#141414] whitespace-nowrap"></span>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3 pt-3 border-t border-black/[0.06]">
+              <div>
+                <label for="inspStatusSelect" class="block text-[11px] font-medium text-[#6E6E6A] mb-1">Status</label>
+                <select id="inspStatusSelect" class="w-full px-3 py-2 text-[12.5px] rounded-lg bg-white border border-black/10 focus:outline-none focus:border-[#141414]">
+                  <option value="new">New</option>
+                  <option value="reviewing">Reviewing</option>
+                  <option value="contacted">Contacted</option>
+                  <option value="archived">Archived</option>
+                </select>
+              </div>
+              <div>
+                <p class="text-[11px] font-medium text-[#6E6E6A] mb-1">Submitted At</p>
+                <p id="inspDate" class="text-[12px] text-[#141414] py-2 tabular-nums"></p>
+              </div>
+            </div>
+
+            <!-- Email Status -->
+            <div class="rounded-xl bg-white border border-black/[0.07] p-3.5 text-[12px]">
+              <div class="flex items-center justify-between gap-2 mb-1.5">
+                <span class="font-semibold text-[#141414]">Email Notifications</span>
+                <button type="button" id="resendEmailBtn" class="text-[11.5px] font-medium text-[#EA580C] hover:underline cursor-pointer">
+                  Retry / Resend
+                </button>
+              </div>
+              <p id="inspEmailMeta" class="text-[#6E6E6A]"></p>
+              <p id="inspEmailError" class="hidden text-[#EA580C] mt-1 text-[11.5px]"></p>
+            </div>
+
+            <!-- Dynamic Service Responses -->
+            <div>
+              <h3 class="text-[12px] font-semibold uppercase tracking-[0.06em] text-[#6E6E6A] mb-2.5">Submitted Responses</h3>
+              <div id="inspResponses" class="rounded-xl bg-white border border-black/[0.07] divide-y divide-black/[0.05]"></div>
+            </div>
+
+            <div class="flex items-center justify-between pt-2 border-t border-black/[0.06]">
+              <button type="button" id="deleteInquiryBtn" class="text-[12px] font-medium text-red-600 hover:underline cursor-pointer">
+                Delete inquiry
+              </button>
+              <span id="inspFeedback" class="text-[12px] text-[#16A34A] font-medium"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+      const loginView = document.getElementById('loginView');
+      const dashboardView = document.getElementById('dashboardView');
+      const logoutBtn = document.getElementById('logoutBtn');
+      const adminLoginForm = document.getElementById('adminLoginForm');
+      const loginError = document.getElementById('loginError');
+
+      const searchInput = document.getElementById('searchInput');
+      const serviceFilter = document.getElementById('serviceFilter');
+      const statusFilter = document.getElementById('statusFilter');
+      const refreshBtn = document.getElementById('refreshBtn');
+      const inquiriesList = document.getElementById('inquiriesList');
+
+      const inspectorEmpty = document.getElementById('inspectorEmpty');
+      const inspectorContent = document.getElementById('inspectorContent');
+      const inspId = document.getElementById('inspId');
+      const inspTitle = document.getElementById('inspTitle');
+      const inspSub = document.getElementById('inspSub');
+      const inspServiceBadge = document.getElementById('inspServiceBadge');
+      const inspStatusSelect = document.getElementById('inspStatusSelect');
+      const inspDate = document.getElementById('inspDate');
+      const inspEmailMeta = document.getElementById('inspEmailMeta');
+      const inspEmailError = document.getElementById('inspEmailError');
+      const inspResponses = document.getElementById('inspResponses');
+      const resendEmailBtn = document.getElementById('resendEmailBtn');
+      const deleteInquiryBtn = document.getElementById('deleteInquiryBtn');
+      const inspFeedback = document.getElementById('inspFeedback');
+
+      let currentInquiries = [];
+      let selectedInquiryId = null;
+
+      function escapeHtml(str) {
+        return String(str || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      async function checkSession() {
+        try {
+          const res = await fetch('/api/admin/me');
+          if (res.ok) {
+            showDashboard();
+          } else {
+            showLogin();
+          }
+        } catch {
+          showLogin();
+        }
+      }
+
+      function showLogin() {
+        loginView.classList.remove('hidden');
+        dashboardView.classList.add('hidden');
+        logoutBtn.classList.add('hidden');
+      }
+
+      function showDashboard() {
+        loginView.classList.add('hidden');
+        dashboardView.classList.remove('hidden');
+        logoutBtn.classList.remove('hidden');
+        loadInquiries();
+      }
+
+      async function loadInquiries() {
+        const params = new URLSearchParams();
+        if (serviceFilter.value) params.set('service', serviceFilter.value);
+        if (statusFilter.value) params.set('status', statusFilter.value);
+        if (searchInput.value.trim()) params.set('q', searchInput.value.trim());
+
+        try {
+          const res = await fetch(`/api/admin/inquiries?${params.toString()}`);
+          if (res.status === 401) {
+            showLogin();
+            return;
+          }
+          const data = await res.json();
+          if (!data.ok) throw new Error(data.error || 'Failed to load inquiries');
+
+          document.getElementById('statTotal').textContent = data.summary.total || 0;
+          document.getElementById('statDesign').textContent = data.summary.byService['Website Design'] || 0;
+          document.getElementById('statDev').textContent = data.summary.byService['Website Development'] || 0;
+          document.getElementById('statAi').textContent = data.summary.byService['AI Automation'] || 0;
+          document.getElementById('statStorageBackend').textContent = data.storageBackend === 'mongodb'
+            ? 'MongoDB (Connected)'
+            : 'SQLite (Awaiting MONGODB_URI)';
+          document.getElementById('statEmailTransport').textContent = data.emailTransportConfigured
+            ? 'Email: Configured'
+            : 'Email: Not Configured (.env)';
+
+          currentInquiries = data.inquiries || [];
+          renderList();
+          if (selectedInquiryId) {
+            const updated = currentInquiries.find((x) => x.inquiryId === selectedInquiryId);
+            if (updated) renderInspector(updated);
+            else {
+              selectedInquiryId = null;
+              inspectorContent.classList.add('hidden');
+              inspectorEmpty.classList.remove('hidden');
+            }
+          }
+        } catch (err) {
+          inquiriesList.innerHTML = `<div class="p-6 text-center text-[13px] text-[#EA580C]">${escapeHtml(err.message)}</div>`;
+        }
+      }
+
+      function renderList() {
+        if (currentInquiries.length === 0) {
+          inquiriesList.innerHTML = `<div class="p-8 text-center text-[13px] text-[#6E6E6A]">No inquiries match the current filters.</div>`;
+          return;
+        }
+        inquiriesList.innerHTML = currentInquiries
+          .map((item) => {
+            const active = item.inquiryId === selectedInquiryId ? 'bg-[#F4F3EF]' : 'hover:bg-[#F4F3EF]/60';
+            const dateStr = new Date(item.createdAt).toLocaleString();
+            return `
+              <button
+                type="button"
+                class="w-full text-left p-4 sm:p-5 transition-colors cursor-pointer ${active}"
+                data-inquiry-id="${escapeHtml(item.inquiryId)}"
+              >
+                <div class="flex items-start justify-between gap-3">
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-2 flex-wrap">
+                      <span class="text-[11px] font-semibold text-[#EA580C] tabular-nums">${escapeHtml(item.inquiryId)}</span>
+                      <span class="px-2 py-0.5 rounded-full bg-[#EFECE5] text-[10.5px] font-semibold text-[#141414]">${escapeHtml(item.service)}</span>
+                      <span class="px-2 py-0.5 rounded-full border border-black/10 text-[10.5px] uppercase tracking-wider text-[#52524E]">${escapeHtml(item.status)}</span>
+                    </div>
+                    <p class="text-[14.5px] font-semibold text-[#141414] mt-1.5">${escapeHtml(item.fullName)} <span class="font-normal text-[#6E6E6A]">· ${escapeHtml(item.email)}</span></p>
+                    <p class="text-[12px] text-[#6E6E6A] mt-0.5">Budget: ${escapeHtml(item.estimatedBudget)} (${escapeHtml(item.currency)})</p>
+                  </div>
+                  <span class="text-[11px] text-[#8C8C88] whitespace-nowrap">${escapeHtml(dateStr)}</span>
+                </div>
+              </button>
+            `;
+          })
+          .join('');
+
+        inquiriesList.querySelectorAll('[data-inquiry-id]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const id = btn.dataset.inquiryId;
+            const item = currentInquiries.find((x) => x.inquiryId === id);
+            if (item) {
+              selectedInquiryId = id;
+              renderList();
+              renderInspector(item);
+            }
+          });
+        });
+      }
+
+      function renderInspector(item) {
+        inspectorEmpty.classList.add('hidden');
+        inspectorContent.classList.remove('hidden');
+        inspFeedback.textContent = '';
+
+        inspId.textContent = item.inquiryId;
+        inspTitle.textContent = item.fullName;
+        inspSub.textContent = item.companyName ? `${item.email} · ${item.companyName}` : item.email;
+        inspServiceBadge.textContent = item.service;
+        inspStatusSelect.value = item.status;
+        inspDate.textContent = new Date(item.createdAt).toLocaleString();
+
+        inspEmailMeta.textContent = `Owner: ${item.emailDelivery.owner} | Client: ${item.emailDelivery.client}`;
+        if (item.emailDelivery.error) {
+          inspEmailError.textContent = item.emailDelivery.error;
+          inspEmailError.classList.remove('hidden');
+        } else {
+          inspEmailError.classList.add('hidden');
+        }
+
+        const labelMap = {
+          companyName: 'Company / Brand Name',
+          businessName: 'Business Name',
+          websiteType: 'Website Type',
+          designRequirements: 'Design Requirements',
+          approxPages: 'Approx. Pages',
+          referenceUrls: 'Reference URLs',
+          requiredFeatures: 'Required Features',
+          existingDesign: 'Existing Design',
+          currentWebsiteUrl: 'Current Website URL',
+          requiredIntegrations: 'Required Integrations',
+          businessIndustry: 'Business Industry',
+          automationTargets: 'Areas to Automate',
+          currentWorkflow: 'Current Workflow',
+          preferredPlatform: 'Preferred Platform',
+          existingTools: 'Existing Tools',
+          estimatedBudget: 'Estimated Budget',
+          expectedTimeline: 'Expected Timeline'
+        };
+
+        const entries = Object.entries(item.responses || {}).filter(([, val]) =>
+          Array.isArray(val) ? val.length > 0 : Boolean(String(val || '').trim())
+        );
+
+        inspResponses.innerHTML = entries
+          .map(([k, v]) => {
+            const valStr = Array.isArray(v) ? v.join(', ') : String(v);
+            return `
+              <div class="p-3 text-[12.5px]">
+                <p class="text-[11px] font-medium text-[#6E6E6A] mb-0.5">${escapeHtml(labelMap[k] || k)}</p>
+                <p class="text-[#141414] whitespace-pre-wrap break-words">${escapeHtml(valStr)}</p>
+              </div>
+            `;
+          })
+          .join('');
+      }
+
+      adminLoginForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        loginError.classList.add('hidden');
+        const username = document.getElementById('loginUsername').value.trim();
+        const password = document.getElementById('loginPassword').value;
+        try {
+          const res = await fetch('/api/admin/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username, password })
+          });
+          const data = await res.json();
+          if (!res.ok || !data.ok) {
+            throw new Error(data.error || 'Authentication failed');
+          }
+          adminLoginForm.reset();
+          showDashboard();
+        } catch (err) {
+          loginError.textContent = err.message;
+          loginError.classList.remove('hidden');
+        }
+      });
+
+      logoutBtn.addEventListener('click', async () => {
+        await fetch('/api/admin/logout', { method: 'POST' });
+        showLogin();
+      });
+
+      inspStatusSelect.addEventListener('change', async () => {
+        if (!selectedInquiryId) return;
+        try {
+          const res = await fetch(`/api/admin/inquiries/${encodeURIComponent(selectedInquiryId)}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ status: inspStatusSelect.value })
+          });
+          const data = await res.json();
+          if (!res.ok || !data.ok) throw new Error(data.error || 'Update failed');
+          inspFeedback.textContent = 'Status saved';
+          loadInquiries();
+        } catch (err) {
+          inspFeedback.textContent = err.message;
+        }
+      });
+
+      resendEmailBtn.addEventListener('click', async () => {
+        if (!selectedInquiryId) return;
+        resendEmailBtn.disabled = true;
+        resendEmailBtn.textContent = 'Sending...';
+        try {
+          const res = await fetch(`/api/admin/inquiries/${encodeURIComponent(selectedInquiryId)}/resend-emails`, {
+            method: 'POST'
+          });
+          const data = await res.json();
+          if (!res.ok || !data.ok) throw new Error(data.error || 'Failed to resend');
+          inspFeedback.textContent = `Owner: ${data.emailDelivery.ownerStatus}, Client: ${data.emailDelivery.clientStatus}`;
+          loadInquiries();
+        } catch (err) {
+          inspFeedback.textContent = err.message;
+        } finally {
+          resendEmailBtn.disabled = false;
+          resendEmailBtn.textContent = 'Retry / Resend';
+        }
+      });
+
+      deleteInquiryBtn.addEventListener('click', async () => {
+        if (!selectedInquiryId) return;
+        if (!confirm(`Delete inquiry ${selectedInquiryId}? This cannot be undone.`)) return;
+        const res = await fetch(`/api/admin/inquiries/${encodeURIComponent(selectedInquiryId)}`, { method: 'DELETE' });
+        if (res.ok) {
+          selectedInquiryId = null;
+          inspectorContent.classList.add('hidden');
+          inspectorEmpty.classList.remove('hidden');
+          loadInquiries();
+        }
+      });
+
+      [serviceFilter, statusFilter].forEach((el) => el.addEventListener('change', loadInquiries));
+      searchInput.addEventListener('input', loadInquiries);
+      refreshBtn.addEventListener('click', loadInquiries);
+
+      checkSession();
+    })();
+  </script>
+</body>
+</html>
