@@ -1,0 +1,33 @@
+services:
+  - type: web
+    name: atelion-website
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: HOST
+        value: 0.0.0.0
+      - key: BUDGET_CURRENCY
+        value: USD
+      - key: OWNER_EMAIL
+        value: atelion930@gmail.com
+      - key: MONGODB_DB_NAME
+        value: atelion
+      - key: ADMIN_USERNAME
+        value: admin
+      - key: MONGODB_URI
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: SESSION_SECRET
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        value: Atelion Studio <onboarding@resend.dev>
