@@ -227,9 +227,10 @@ function createSqliteStore() {
 }
 
 async function createMongoStore(uri, dbName) {
+  const isServerless = Boolean(process.env.VERCEL);
   const client = new MongoClient(uri, {
-    maxPoolSize: 50,
-    minPoolSize: 5,
+    maxPoolSize: isServerless ? 10 : 50,
+    minPoolSize: isServerless ? 0 : 5,
     maxIdleTimeMS: 30000,
     serverSelectionTimeoutMS: 8000
   });
@@ -371,15 +372,31 @@ async function createMongoStore(uri, dbName) {
 }
 
 export async function initDatabase() {
+  if (globalThis.__atelionStorePromise) {
+    return globalThis.__atelionStorePromise;
+  }
+
   const uri = (process.env.MONGODB_URI || '').trim();
   const dbName = (process.env.MONGODB_DB_NAME || 'atelion').trim();
 
   if (uri) {
-    const store = await createMongoStore(uri, dbName);
-    console.log(`[Atelion] Connected to MongoDB database "${dbName}".`);
-    return store;
+    globalThis.__atelionStorePromise = createMongoStore(uri, dbName)
+      .then((store) => {
+        console.log(`[Atelion] Connected to MongoDB database "${dbName}".`);
+        return store;
+      })
+      .catch((err) => {
+        globalThis.__atelionStorePromise = null;
+        throw err;
+      });
+    return globalThis.__atelionStorePromise;
+  }
+
+  if (process.env.VERCEL) {
+    throw new Error('MONGODB_URI is not set in Vercel Environment Variables.');
   }
 
   console.warn('[Atelion] MONGODB_URI is not set in .env — using local SQLite fallback until MONGODB_URI is provided.');
-  return createSqliteStore();
+  globalThis.__atelionStorePromise = Promise.resolve(createSqliteStore());
+  return globalThis.__atelionStorePromise;
 }

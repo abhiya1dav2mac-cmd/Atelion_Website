@@ -36,8 +36,9 @@ function loadEnvFile(envPath) {
   return true;
 }
 
+const IS_VERCEL = Boolean(process.env.VERCEL);
 const ENV_PATH = path.join(ROOT_DIR, '.env');
-if (!loadEnvFile(ENV_PATH)) {
+if (!loadEnvFile(ENV_PATH) && !IS_VERCEL && !process.env.ADMIN_PASSWORD) {
   const generatedPassword = crypto.randomBytes(12).toString('base64url');
   const generatedSecret = crypto.randomBytes(32).toString('hex');
   const initialEnv = [
@@ -71,9 +72,13 @@ const HOST = process.env.HOST || '0.0.0.0';
 const OWNER_EMAIL = (process.env.OWNER_EMAIL || 'atelion930@gmail.com').trim();
 const ADMIN_USERNAME = (process.env.ADMIN_USERNAME || 'admin').trim();
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
-const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
+const SESSION_SECRET =
+  process.env.SESSION_SECRET ||
+  (ADMIN_PASSWORD
+    ? crypto.createHash('sha256').update(`${ADMIN_USERNAME}:${ADMIN_PASSWORD}:atelion-session`).digest('hex')
+    : crypto.randomBytes(32).toString('hex'));
 
-if (!ADMIN_PASSWORD) {
+if (!ADMIN_PASSWORD && !IS_VERCEL) {
   console.error('[Atelion] ADMIN_PASSWORD must be configured in .env or environment variables.');
   process.exit(1);
 }
@@ -140,7 +145,9 @@ function getCurrencyConfig(requestedCode) {
 /* =========================================================
    3. DATABASE INITIALIZATION (MONGODB / SQLITE FALLBACK)
    ========================================================= */
-const store = await initDatabase();
+async function getStore() {
+  return initDatabase();
+}
 
 /* =========================================================
    4. VALIDATION & SANITIZATION HELPERS
@@ -595,14 +602,15 @@ function buildEmails(record) {
   };
 }
 
-async function dispatchEmailNotifications(record) {
+async function dispatchEmailNotifications(record, dbStore) {
+  const activeStore = dbStore || (await getStore());
   const provider = isResendConfigured() ? 'resend' : (isSmtpConfigured() ? 'smtp' : 'none');
   const emails = buildEmails(record);
   const now = new Date().toISOString();
 
   if (provider === 'none') {
     const msg = 'No SMTP or Resend API credentials configured in server environment.';
-    await store.logEmail({
+    await activeStore.logEmail({
       inquiryId: record.inquiryId,
       recipientRole: 'owner',
       recipientEmail: emails.owner.to,
@@ -612,7 +620,7 @@ async function dispatchEmailNotifications(record) {
       errorMessage: msg,
       createdAt: now
     });
-    await store.logEmail({
+    await activeStore.logEmail({
       inquiryId: record.inquiryId,
       recipientRole: 'client',
       recipientEmail: emails.client.to,
@@ -638,7 +646,7 @@ async function dispatchEmailNotifications(record) {
   try {
     await sendFn(emails.owner);
     ownerStatus = 'sent';
-    await store.logEmail({
+    await activeStore.logEmail({
       inquiryId: record.inquiryId,
       recipientRole: 'owner',
       recipientEmail: emails.owner.to,
@@ -651,7 +659,7 @@ async function dispatchEmailNotifications(record) {
   } catch (err) {
     const errMsg = err?.message || 'Owner notification email failed';
     errors.push(`Owner: ${errMsg}`);
-    await store.logEmail({
+    await activeStore.logEmail({
       inquiryId: record.inquiryId,
       recipientRole: 'owner',
       recipientEmail: emails.owner.to,
@@ -666,7 +674,7 @@ async function dispatchEmailNotifications(record) {
   try {
     await sendFn(emails.client);
     clientStatus = 'sent';
-    await store.logEmail({
+    await activeStore.logEmail({
       inquiryId: record.inquiryId,
       recipientRole: 'client',
       recipientEmail: emails.client.to,
@@ -679,7 +687,7 @@ async function dispatchEmailNotifications(record) {
   } catch (err) {
     const errMsg = err?.message || 'Client confirmation email failed';
     errors.push(`Client: ${errMsg}`);
-    await store.logEmail({
+    await activeStore.logEmail({
       inquiryId: record.inquiryId,
       recipientRole: 'client',
       recipientEmail: emails.client.to,
@@ -724,7 +732,7 @@ function checkInquiryRateLimit(ip) {
 }
 
 function isHttpsRequest(req) {
-  return String(req.headers['x-forwarded-proto'] || '').toLowerCase() === 'https' || Boolean(req.socket.encrypted);
+  return String(req.headers['x-forwarded-proto'] || '').toLowerCase() === 'https' || Boolean(req.socket?.encrypted);
 }
 
 function checkLoginRateLimit(ip) {
@@ -789,6 +797,7 @@ function parseCookies(req) {
 }
 
 function requireAdmin(req) {
+  if (!ADMIN_PASSWORD) return null;
   const cookies = parseCookies(req);
   return verifySessionToken(cookies[COOKIE_NAME]);
 }
@@ -824,6 +833,9 @@ function sendJson(res, statusCode, data, extraHeaders = {}) {
 }
 
 function readJsonBody(req, maxBytes = 128 * 1024) {
+  if (req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) {
+    return Promise.resolve(req.body);
+  }
   return new Promise((resolve, reject) => {
     let size = 0;
     const chunks = [];
@@ -873,7 +885,7 @@ function buildStaticCache(dir, baseRoute = '') {
   return cache;
 }
 
-const STATIC_CACHE = buildStaticCache(PUBLIC_DIR);
+const STATIC_CACHE = IS_VERCEL ? new Map() : buildStaticCache(PUBLIC_DIR);
 
 function generateInquiryId() {
   const datePart = new Date().toISOString().slice(0, 10).replace(/-/g, '');
@@ -884,18 +896,19 @@ function generateInquiryId() {
 /* =========================================================
    8. HTTP SERVER ROUTES
    ========================================================= */
-const server = http.createServer(async (req, res) => {
-  const urlObj = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+async function handleRequest(req, res) {
+  const urlObj = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
   const pathname = urlObj.pathname;
   const method = (req.method || 'GET').toUpperCase();
-  const clientIp = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').toString().split(',')[0].trim();
+  const clientIp = (req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').toString().split(',')[0].trim();
 
   try {
     /* ---------- HEALTH CHECK ---------- */
     if ((method === 'GET' || method === 'HEAD') && pathname === '/health') {
+      const dbStore = await getStore();
       return sendJson(res, 200, {
         ok: true,
-        storageBackend: store.backend,
+        storageBackend: dbStore.backend,
         uptimeSeconds: Math.round(process.uptime())
       });
     }
@@ -903,6 +916,7 @@ const server = http.createServer(async (req, res) => {
     /* ---------- PUBLIC CONFIG ---------- */
     if (method === 'GET' && pathname === '/api/config') {
       const currencyCfg = getCurrencyConfig(urlObj.searchParams.get('currency'));
+      const storageBackend = await getStore().then((s) => s.backend).catch(() => 'unconfigured');
       return sendJson(res, 200, {
         currency: currencyCfg.code,
         currencySymbol: currencyCfg.symbol,
@@ -912,7 +926,7 @@ const server = http.createServer(async (req, res) => {
         ),
         budgetOptions: currencyCfg.options,
         services: VALID_SERVICES,
-        storageBackend: store.backend,
+        storageBackend,
         emailTransportConfigured: isResendConfigured() || isSmtpConfigured()
       });
     }
@@ -937,6 +951,7 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, validation.status, { ok: false, error: validation.error });
       }
 
+      const dbStore = await getStore();
       const data = validation.data;
       const payloadHash = crypto
         .createHash('sha256')
@@ -945,7 +960,7 @@ const server = http.createServer(async (req, res) => {
 
       // Duplicate submission protection: idempotency key
       if (data.idempotencyKey) {
-        const existingByKey = await store.findByIdempotencyKey(data.idempotencyKey);
+        const existingByKey = await dbStore.findByIdempotencyKey(data.idempotencyKey);
         if (existingByKey) {
           return sendJson(res, 409, {
             ok: false,
@@ -958,7 +973,7 @@ const server = http.createServer(async (req, res) => {
 
       // Duplicate submission protection: identical payload within last 60 seconds
       const cutoffIso = new Date(Date.now() - 60 * 1000).toISOString();
-      const recentDuplicate = await store.findRecentDuplicate(data.email, payloadHash, cutoffIso);
+      const recentDuplicate = await dbStore.findRecentDuplicate(data.email, payloadHash, cutoffIso);
       if (recentDuplicate) {
         return sendJson(res, 409, {
           ok: false,
@@ -972,7 +987,7 @@ const server = http.createServer(async (req, res) => {
       const now = new Date().toISOString();
       const userAgent = cleanStr(req.headers['user-agent'] || '', 300);
 
-      await store.createInquiry({
+      await dbStore.createInquiry({
         inquiryId,
         idempotencyKey: data.idempotencyKey,
         payloadHash,
@@ -1004,14 +1019,14 @@ const server = http.createServer(async (req, res) => {
         createdAt: now
       };
 
-      const emailResult = await dispatchEmailNotifications(record);
-      await store.updateEmailStatus(inquiryId, emailResult, new Date().toISOString());
+      const emailResult = await dispatchEmailNotifications(record, dbStore);
+      await dbStore.updateEmailStatus(inquiryId, emailResult, new Date().toISOString());
 
       return sendJson(res, 201, {
         ok: true,
         inquiryId,
         service: data.service,
-        storageBackend: store.backend,
+        storageBackend: dbStore.backend,
         createdAt: now,
         emailDelivery: {
           provider: emailResult.provider,
@@ -1024,6 +1039,9 @@ const server = http.createServer(async (req, res) => {
 
     /* ---------- ADMIN AUTH ---------- */
     if (method === 'POST' && pathname === '/api/admin/login') {
+      if (!ADMIN_PASSWORD) {
+        return sendJson(res, 500, { ok: false, error: 'ADMIN_PASSWORD is not configured on the server.' });
+      }
       if (!checkLoginRateLimit(clientIp)) {
         return sendJson(res, 429, { ok: false, error: 'Too many login attempts. Please wait 15 minutes.' });
       }
@@ -1065,12 +1083,14 @@ const server = http.createServer(async (req, res) => {
       const session = requireAdmin(req);
       if (!session) return sendJson(res, 401, { ok: false, error: 'Unauthorized' });
 
+      const dbStore = await getStore();
+
       if (method === 'GET' && pathname === '/api/admin/inquiries') {
         const serviceFilter = cleanStr(urlObj.searchParams.get('service'), 80);
         const statusFilter = cleanStr(urlObj.searchParams.get('status'), 40);
         const queryFilter = cleanStr(urlObj.searchParams.get('q'), 120);
 
-        const result = await store.listInquiries({
+        const result = await dbStore.listInquiries({
           service: VALID_SERVICES.includes(serviceFilter) ? serviceFilter : '',
           status: VALID_STATUSES.includes(statusFilter) ? statusFilter : '',
           q: queryFilter
@@ -1079,7 +1099,7 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, {
           ok: true,
           summary: result.summary,
-          storageBackend: store.backend,
+          storageBackend: dbStore.backend,
           emailTransportConfigured: isResendConfigured() || isSmtpConfigured(),
           inquiries: result.inquiries
         });
@@ -1089,14 +1109,14 @@ const server = http.createServer(async (req, res) => {
       if (idMatch) {
         const inquiryId = idMatch[1];
         const action = idMatch[2];
-        const existing = await store.getInquiryById(inquiryId);
+        const existing = await dbStore.getInquiryById(inquiryId);
         if (!existing) {
           return sendJson(res, 404, { ok: false, error: 'Inquiry not found.' });
         }
 
         if (method === 'POST' && action === 'resend-emails') {
-          const emailResult = await dispatchEmailNotifications(existing);
-          await store.updateEmailStatus(inquiryId, emailResult, new Date().toISOString());
+          const emailResult = await dispatchEmailNotifications(existing, dbStore);
+          await dbStore.updateEmailStatus(inquiryId, emailResult, new Date().toISOString());
           return sendJson(res, 200, { ok: true, emailDelivery: emailResult });
         }
 
@@ -1107,12 +1127,12 @@ const server = http.createServer(async (req, res) => {
             return sendJson(res, 400, { ok: false, error: `Status must be one of: ${VALID_STATUSES.join(', ')}` });
           }
           const updatedAt = new Date().toISOString();
-          await store.updateInquiryStatus(inquiryId, nextStatus, updatedAt);
+          await dbStore.updateInquiryStatus(inquiryId, nextStatus, updatedAt);
           return sendJson(res, 200, { ok: true, inquiryId, status: nextStatus, updatedAt });
         }
 
         if (method === 'DELETE' && !action) {
-          await store.deleteInquiry(inquiryId);
+          await dbStore.deleteInquiry(inquiryId);
           return sendJson(res, 200, { ok: true, deleted: inquiryId });
         }
       }
@@ -1172,14 +1192,17 @@ const server = http.createServer(async (req, res) => {
     res.end(bodyBuf);
   } catch (err) {
     console.error('[Atelion Server Error]', err);
-    return sendJson(res, 500, { ok: false, error: 'Internal server error' });
+    return sendJson(res, 500, { ok: false, error: err?.message || 'Internal server error' });
   }
-});
+}
+
+const server = http.createServer(handleRequest);
 
 server.keepAliveTimeout = 65000;
 server.headersTimeout = 66000;
 
 if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
+  const store = await getStore();
   server.listen(PORT, HOST, () => {
     console.log(`[Atelion] Server listening on http://${HOST}:${PORT} (storage: ${store.backend})`);
     console.log(`[Atelion] Main site: http://localhost:${PORT}/`);
@@ -1196,4 +1219,5 @@ if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
   process.on('SIGTERM', shutdown);
 }
 
-export { server, store, validateInquiryPayload, getCurrencyConfig };
+export { server, handleRequest, getStore, validateInquiryPayload, getCurrencyConfig };
+export default handleRequest;
