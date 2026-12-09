@@ -862,30 +862,62 @@ function readJsonBody(req, maxBytes = 128 * 1024) {
 
 const COMPRESSIBLE_EXTS = new Set(['.html', '.js', '.mjs', '.css', '.json', '.svg']);
 
-function buildStaticCache(dir, baseRoute = '') {
-  const cache = new Map();
+function cacheStaticEntry(cache, route, fullPath) {
+  if (!fs.existsSync(fullPath)) return;
+  const stat = fs.statSync(fullPath);
+  if (!stat.isFile()) return;
+  const ext = path.extname(fullPath).toLowerCase();
+  const raw = fs.readFileSync(fullPath);
+  const gzip = COMPRESSIBLE_EXTS.has(ext) ? zlib.gzipSync(raw, { level: 6 }) : null;
+  const etag = `"${crypto.createHash('sha1').update(raw).digest('hex').slice(0, 16)}"`;
+  const contentType = MIME_TYPES[ext] || 'application/octet-stream';
+  const cacheControl = route.startsWith('/assets/') ? 'public, max-age=86400' : 'public, max-age=60';
+  cache.set(route, { raw, gzip, etag, contentType, cacheControl });
+}
+
+function buildStaticCache(dir, baseRoute = '', cache = new Map()) {
   if (!fs.existsSync(dir)) return cache;
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const fullPath = path.join(dir, entry.name);
     const route = `${baseRoute}/${entry.name}`;
     if (entry.isDirectory()) {
-      for (const [k, v] of buildStaticCache(fullPath, route)) {
-        cache.set(k, v);
-      }
+      buildStaticCache(fullPath, route, cache);
     } else if (entry.isFile()) {
-      const ext = path.extname(entry.name).toLowerCase();
-      const raw = fs.readFileSync(fullPath);
-      const gzip = COMPRESSIBLE_EXTS.has(ext) ? zlib.gzipSync(raw, { level: 6 }) : null;
-      const etag = `"${crypto.createHash('sha1').update(raw).digest('hex').slice(0, 16)}"`;
-      const contentType = MIME_TYPES[ext] || 'application/octet-stream';
-      const cacheControl = route.startsWith('/assets/') ? 'public, max-age=86400' : 'public, max-age=60';
-      cache.set(route, { raw, gzip, etag, contentType, cacheControl });
+      cacheStaticEntry(cache, route, fullPath);
     }
   }
   return cache;
 }
 
-const STATIC_CACHE = IS_VERCEL ? new Map() : buildStaticCache(PUBLIC_DIR);
+function loadStaticCache() {
+  const candidates = [PUBLIC_DIR, path.join(process.cwd(), 'public')];
+  const cache = new Map();
+  for (const dir of candidates) {
+    if (fs.existsSync(dir)) {
+      buildStaticCache(dir, '', cache);
+      if (cache.size > 0) break;
+    }
+  }
+
+  // Explicit literal paths ensure serverless file tracers bundle all static assets.
+  const literalAssets = [
+    ['/index.html', path.join(ROOT_DIR, 'public/index.html')],
+    ['/admin.html', path.join(ROOT_DIR, 'public/admin.html')],
+    ['/assets/about-studio.jpg', path.join(ROOT_DIR, 'public/assets/about-studio.jpg')],
+    ['/assets/atelion-logo.png', path.join(ROOT_DIR, 'public/assets/atelion-logo.png')],
+    ['/assets/service-ai-automation.jpg', path.join(ROOT_DIR, 'public/assets/service-ai-automation.jpg')],
+    ['/assets/service-website-design.jpg', path.join(ROOT_DIR, 'public/assets/service-website-design.jpg')],
+    ['/assets/service-website-dev.jpg', path.join(ROOT_DIR, 'public/assets/service-website-dev.jpg')]
+  ];
+  for (const [route, fullPath] of literalAssets) {
+    if (!cache.has(route)) {
+      cacheStaticEntry(cache, route, fullPath);
+    }
+  }
+  return cache;
+}
+
+const STATIC_CACHE = loadStaticCache();
 
 function generateInquiryId() {
   const datePart = new Date().toISOString().slice(0, 10).replace(/-/g, '');
